@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UniversalVideoDownloader.Api/UniversalVideoDownloader.Api.csproj" />
+    <Project Path="src/UniversalVideoDownloader.Application/UniversalVideoDownloader.Application.csproj" />
+    <Project Path="src/UniversalVideoDownloader.Contracts/UniversalVideoDownloader.Contracts.csproj" />
+    <Project Path="src/UniversalVideoDownloader.Domain/UniversalVideoDownloader.Domain.csproj" />
+    <Project Path="src/UniversalVideoDownloader.Infrastructure/UniversalVideoDownloader.Infrastructure.csproj" />
+    <Project Path="src/UniversalVideoDownloader.Web/UniversalVideoDownloader.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UniversalVideoDownloader.ArchitectureTests/UniversalVideoDownloader.ArchitectureTests.csproj" />
+    <Project Path="tests/UniversalVideoDownloader.IntegrationTests/UniversalVideoDownloader.IntegrationTests.csproj" />
+    <Project Path="tests/UniversalVideoDownloader.UnitTests/UniversalVideoDownloader.UnitTests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,28 @@
+@inherits LayoutComponentBase
+
+<div class="app-shell">
+    <header class="site-header">
+        <a class="brand" href="/" aria-label="Universal Video Downloader — início">
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" role="img">
+                    <path d="M12 3v11m0 0 4-4m-4 4-4-4M5 18h14" />
+                </svg>
+            </span>
+            <span>
+                <strong>Universal</strong>
+                <small>Video Downloader</small>
+            </span>
+        </a>
+        <div class="local-badge">
+            <span aria-hidden="true"></span>
+            execução local
+        </div>
+    </header>
+
+    <main>@Body</main>
+
+    <footer>
+        <span>Use apenas conteúdos que você tem autorização para baixar.</span>
+        <span>Sem DRM · sem cookies · sem rastreamento</span>
+    </footer>
+</div>

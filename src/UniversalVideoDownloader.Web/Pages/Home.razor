@@ -1,0 +1,310 @@
+@page "/"
+@implements IAsyncDisposable
+@inject DownloadApiClient Api
+
+<PageTitle>Universal Video Downloader</PageTitle>
+
+<div class="page-grid">
+    <section class="hero" aria-labelledby="page-title">
+        <p class="eyebrow">Rápido, local e sob seu controle</p>
+        <h1 id="page-title">Seu vídeo.<br /><span>Sem rodeios.</span></h1>
+        <p class="hero-copy">
+            Cole o endereço de uma publicação pública, confira os detalhes e baixe o vídeo
+            diretamente para o seu computador.
+        </p>
+
+        <div class="supported" aria-label="Plataformas priorizadas">
+            <span>Instagram</span><span>X / Twitter</span><span>TikTok</span>
+            <span>Reddit</span><span>Wikimedia</span>
+        </div>
+    </section>
+
+    <section class="workspace" aria-label="Baixar mídia">
+        <div class="step-label"><span>01</span> Endereço da publicação</div>
+
+        <div class="url-box">
+            <label for="media-url">Link público</label>
+            <div class="url-row">
+                <input id="media-url"
+                       type="url"
+                       inputmode="url"
+                       autocomplete="url"
+                       placeholder="https://x.com/usuario/status/..."
+                       @bind="sourceUrl"
+                       @bind:event="oninput"
+                       disabled="@IsWorking" />
+                <button class="button primary"
+                        type="button"
+                        @onclick="AnalyzeAsync"
+                        disabled="@(IsWorking || string.IsNullOrWhiteSpace(sourceUrl))">
+                    @if (isAnalyzing)
+                    {
+                        <span class="spinner" aria-hidden="true"></span>
+                        <span>Analisando</span>
+                    }
+                    else
+                    {
+                        <span>Analisar link</span>
+                    }
+                </button>
+            </div>
+            <p class="field-help">Somente HTTP/HTTPS, sem conteúdo privado, cookies ou DRM.</p>
+        </div>
+
+        @if (errorMessage is not null)
+        {
+            <div class="alert error" role="alert">
+                <span aria-hidden="true">!</span>
+                <div>
+                    <strong>Não foi possível continuar</strong>
+                    <p>@errorMessage</p>
+                </div>
+            </div>
+        }
+
+        @if (metadata is not null)
+        {
+            <div class="analysis-result">
+                <div class="step-label"><span>02</span> Conteúdo encontrado</div>
+                <article class="media-card">
+                    <div class="thumbnail">
+                        @if (!string.IsNullOrWhiteSpace(metadata.ThumbnailUrl))
+                        {
+                            <img src="@metadata.ThumbnailUrl" alt="Miniatura de @metadata.Title" />
+                        }
+                        else
+                        {
+                            <div class="thumbnail-empty" aria-label="Miniatura indisponível"><span aria-hidden="true">▶</span></div>
+                        }
+                        @if (metadata.DurationSeconds is not null)
+                        {
+                            <span class="duration">@FormatDuration(metadata.DurationSeconds.Value)</span>
+                        }
+                    </div>
+                    <div class="media-info">
+                        <div class="media-kicker">@metadata.Platform · @metadata.Extractor</div>
+                        <h2>@metadata.Title</h2>
+                        <div class="media-stats">
+                            <span>@VideoFormatCount formato(s) de vídeo</span>
+                            @if (BestResolution is not null)
+                            {
+                                <span>até @BestResolution</span>
+                            }
+                        </div>
+                    </div>
+                </article>
+
+                <label class="permission-check">
+                    <input type="checkbox" @bind="hasPermission" disabled="@IsJobActive" />
+                    <span>
+                        Confirmo que tenho autorização para baixar este conteúdo e que respeitarei
+                        os direitos autorais e os termos da plataforma.
+                    </span>
+                </label>
+
+                @if (job is null)
+                {
+                    <button class="button download" type="button" @onclick="StartDownloadAsync" disabled="@(!hasPermission || IsWorking)">
+                        <span class="download-icon" aria-hidden="true">↓</span> Baixar vídeo
+                    </button>
+                }
+            </div>
+        }
+
+        @if (job is not null)
+        {
+            <section class="job-panel" aria-live="polite" aria-label="Progresso do download">
+                <div class="job-head">
+                    <div>
+                        <div class="step-label"><span>03</span> Download</div>
+                        <h2>@StatusTitle</h2>
+                    </div>
+                    <span class="status-pill @StatusClass">@StatusLabel</span>
+                </div>
+
+                @if (IsJobActive)
+                {
+                    <div class="activity-bar" aria-hidden="true"><span></span></div>
+                    <p class="job-detail">A aplicação está preparando o melhor formato disponível.</p>
+                    <button class="button secondary" type="button" @onclick="CancelDownloadAsync" disabled="@isCancelling">
+                        @(isCancelling ? "Cancelando…" : "Cancelar download")
+                    </button>
+                }
+                else if (job.Status == "Completed")
+                {
+                    <div class="success-box">
+                        <span class="success-icon" aria-hidden="true">✓</span>
+                        <div><strong>Arquivo pronto</strong><p>O vídeo foi processado e está disponível para salvar.</p></div>
+                    </div>
+                    <a class="button download" href="@ResultUrl"><span class="download-icon" aria-hidden="true">↓</span> Salvar vídeo</a>
+                }
+                else
+                {
+                    <p class="job-detail">@TerminalJobMessage</p>
+                    <button class="button secondary" type="button" @onclick="ResetJob">Tentar novamente</button>
+                }
+            </section>
+        }
+    </section>
+</div>
+
+@code {
+    private string sourceUrl = string.Empty;
+    private MediaAnalysisResponse? metadata;
+    private DownloadJobResponse? job;
+    private string? errorMessage;
+    private bool hasPermission;
+    private bool isAnalyzing;
+    private bool isCreatingDownload;
+    private bool isCancelling;
+    private CancellationTokenSource? pollingCancellation;
+
+    private bool IsWorking => isAnalyzing || isCreatingDownload;
+    private bool IsJobActive => job?.Status is "Queued" or "Analyzing" or "Downloading" or "Processing";
+    private int VideoFormatCount => metadata?.Formats.Count(format => format.HasVideo) ?? 0;
+    private string? BestResolution => metadata?.Formats
+        .Where(format => format.HasVideo && format.Height is not null)
+        .OrderByDescending(format => format.Height)
+        .Select(format => $"{format.Height}p")
+        .FirstOrDefault();
+
+    private string StatusLabel => job?.Status switch
+    {
+        "Queued" => "Na fila", "Analyzing" => "Analisando", "Downloading" => "Baixando",
+        "Processing" => "Processando", "Completed" => "Concluído", "Cancelled" => "Cancelado",
+        "Failed" => "Falhou", _ => "Aguardando"
+    };
+
+    private string StatusClass => job?.Status?.ToLowerInvariant() ?? "waiting";
+    private string StatusTitle => job?.Status switch
+    {
+        "Completed" => "Tudo pronto!", "Cancelled" => "Download cancelado",
+        "Failed" => "O download não terminou", _ => "Preparando seu vídeo"
+    };
+
+    private string TerminalJobMessage => job?.Status switch
+    {
+        "Cancelled" => "O job foi cancelado e os arquivos temporários foram removidos.",
+        "Failed" => $"A operação falhou ({job.FailureCode ?? "erro desconhecido"}). Tente novamente ou use outro link público.",
+        _ => "O job foi encerrado."
+    };
+
+    private string? ResultUrl => job is null ? null : Api.GetResultUri(job.Id).AbsoluteUri;
+
+    private async Task AnalyzeAsync()
+    {
+        CancelPolling();
+        metadata = null;
+        job = null;
+        hasPermission = false;
+        errorMessage = null;
+        isAnalyzing = true;
+        try
+        {
+            metadata = await Api.AnalyzeAsync(sourceUrl.Trim());
+        }
+        catch (ApiCallException exception)
+        {
+            errorMessage = GetFriendlyError(exception);
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "Não foi possível conectar à API. Confirme que o backend está rodando em http://localhost:5186.";
+        }
+        finally
+        {
+            isAnalyzing = false;
+        }
+    }
+
+    private async Task StartDownloadAsync()
+    {
+        if (metadata is null || !hasPermission) return;
+        errorMessage = null;
+        isCreatingDownload = true;
+        try
+        {
+            job = await Api.CreateDownloadAsync(sourceUrl.Trim());
+            pollingCancellation = new CancellationTokenSource();
+            _ = PollJobAsync(job.Id, pollingCancellation.Token);
+        }
+        catch (ApiCallException exception)
+        {
+            errorMessage = GetFriendlyError(exception);
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "A conexão com a API foi interrompida.";
+        }
+        finally
+        {
+            isCreatingDownload = false;
+        }
+    }
+
+    private async Task PollJobAsync(Guid jobId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(1200), cancellationToken);
+                job = await Api.GetDownloadAsync(jobId, cancellationToken);
+                await InvokeAsync(StateHasChanged);
+                if (!IsJobActive) return;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (ApiCallException exception)
+        {
+            errorMessage = GetFriendlyError(exception);
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "A conexão com a API foi interrompida durante o acompanhamento do job.";
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task CancelDownloadAsync()
+    {
+        if (job is null) return;
+        isCancelling = true;
+        try
+        {
+            await Api.CancelDownloadAsync(job.Id);
+            job = await Api.GetDownloadAsync(job.Id);
+            CancelPolling();
+        }
+        catch (ApiCallException exception)
+        {
+            errorMessage = GetFriendlyError(exception);
+        }
+        finally
+        {
+            isCancelling = false;
+        }
+    }
+
+    private void ResetJob() { CancelPolling(); job = null; errorMessage = null; }
+    private void CancelPolling() { pollingCancellation?.Cancel(); pollingCancellation?.Dispose(); pollingCancellation = null; }
+    private static string FormatDuration(double seconds)
+    {
+        var duration = TimeSpan.FromSeconds(seconds);
+        return duration.TotalHours >= 1 ? duration.ToString(@"h\:mm\:ss") : duration.ToString(@"m\:ss");
+    }
+
+    private static string GetFriendlyError(ApiCallException exception) => exception.ErrorCode switch
+    {
+        "unsupported_platform" => "Esse site ainda não faz parte das plataformas permitidas.",
+        "unsafe_destination" => "O endereço aponta para um destino de rede que não é permitido.",
+        "extractor_failed" => "A plataforma não forneceu os dados desse conteúdo. Ele pode exigir login ou ter sido removido.",
+        "download_queue_full" => "A fila está cheia. Aguarde um pouco e tente novamente.",
+        "download_failed" => "O yt-dlp não conseguiu concluir este download.",
+        "download_timeout" => "O download excedeu o tempo máximo permitido.",
+        _ => exception.Message
+    };
+
+    public ValueTask DisposeAsync() { CancelPolling(); return ValueTask.CompletedTask; }
+}

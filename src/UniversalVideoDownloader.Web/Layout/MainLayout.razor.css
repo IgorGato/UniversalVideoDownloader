@@ -1,0 +1,93 @@
+.app-shell {
+    min-height: 100vh;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+}
+
+.site-header {
+    width: min(1120px, calc(100% - 2rem));
+    margin: 0 auto;
+    padding: 1.4rem 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .8rem;
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.brand-mark {
+    width: 2.7rem;
+    height: 2.7rem;
+    display: grid;
+    place-items: center;
+    border-radius: .9rem;
+    color: #06151b;
+    background: var(--accent);
+    box-shadow: 0 8px 26px rgba(106, 232, 184, .2);
+}
+
+.brand-mark svg {
+    width: 1.55rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+}
+
+.brand strong, .brand small { display: block; }
+.brand strong { font-size: 1.05rem; letter-spacing: -.02em; }
+.brand small {
+    margin-top: -.1rem;
+    color: var(--muted);
+    font-size: .78rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.local-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .48rem .7rem;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: .78rem;
+    font-weight: 650;
+    letter-spacing: .025em;
+    text-transform: uppercase;
+}
+
+.local-badge span {
+    width: .48rem;
+    height: .48rem;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 .2rem rgba(106, 232, 184, .12);
+}
+
+footer {
+    width: min(1120px, calc(100% - 2rem));
+    margin: 0 auto;
+    padding: 2rem 0 1.6rem;
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    color: var(--muted);
+    border-top: 1px solid var(--line);
+    font-size: .82rem;
+}
+
+@media (max-width: 640px) {
+    .site-header { padding-top: 1rem; }
+    .local-badge { display: none; }
+    footer { flex-direction: column; }
+}
